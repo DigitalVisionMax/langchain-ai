@@ -304,6 +304,8 @@ async def chat(question: str) -> str:
     # First API call with tools
     response = await client.chat.completions.create(
         model="gpt-5-nano",
+        # OpenAICostReduction: minimal reasoning cuts billed hidden reasoning (output) tokens
+        reasoning_effort="minimal",
         messages=messages,
         tools=tools,
         tool_choice="auto"
@@ -358,6 +360,8 @@ async def chat(question: str) -> str:
         # Make next API call with tool results
         response = await client.chat.completions.create(
             model="gpt-5-nano",
+            # OpenAICostReduction: minimal reasoning cuts billed hidden reasoning (output) tokens
+            reasoning_effort="minimal",
             messages=messages,
             tools=tools,
             tool_choice="auto"
