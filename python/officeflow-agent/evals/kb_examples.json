@@ -1,0 +1,42 @@
+[
+  {
+    "inputs": {"question": "what is the number for the chicago office ?"},
+    "outputs": {"facts": ["(847) 555-0200"], "forbidden": ["don't have a chicago", "do not have a chicago", "no chicago"]}
+  },
+  {
+    "inputs": {"question": "Where is your Midwest distribution center located?"},
+    "outputs": {"facts": ["Schaumburg"], "forbidden": ["don't have a midwest", "do not have a midwest"]}
+  },
+  {
+    "inputs": {"question": "What are the operating hours of your Midwest facility?"},
+    "outputs": {"facts": ["7:00 AM", "6:00 PM", "CST"], "forbidden": []}
+  },
+  {
+    "inputs": {"question": "What's the direct phone number for your Atlanta area facility?"},
+    "outputs": {"facts": ["(770) 555-0300"], "forbidden": []}
+  },
+  {
+    "inputs": {"question": "How can I call your Canadian location directly?"},
+    "outputs": {"facts": ["(905) 555-0400"], "forbidden": []}
+  },
+  {
+    "inputs": {"question": "What's the phone number for corporate and partnerships?"},
+    "outputs": {"facts": ["(503) 555-0150"], "forbidden": []}
+  },
+  {
+    "inputs": {"question": "How much does overnight shipping cost and what is the order cutoff time?"},
+    "outputs": {"facts": ["$39.95", "12:00 PM"], "forbidden": []}
+  },
+  {
+    "inputs": {"question": "What order total do I need to get free standard shipping?"},
+    "outputs": {"facts": ["$100"], "forbidden": []}
+  },
+  {
+    "inputs": {"question": "How do I contact the returns department?"},
+    "outputs": {"facts": ["returns@officeflow.com"], "forbidden": []}
+  },
+  {
+    "inputs": {"question": "Do you offer Net 30 payment terms for business accounts?"},
+    "outputs": {"facts": ["Net 30", "credit approval"], "forbidden": []}
+  }
+]

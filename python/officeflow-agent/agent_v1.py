@@ -1,4 +1,9 @@
+import getpass
+import socket
+from datetime import datetime
+
 import asyncio
+import hashlib
 import sqlite3
 import json
 from typing import List, Tuple
@@ -20,7 +25,11 @@ load_dotenv()
 client = wrap_openai(AsyncOpenAI(**openai_chat_options()))
 
 # Configuration
-thread_id = str(uuid7())
+_USERNAME = getpass.getuser()
+_MACHINE_NAME = socket.gethostname()
+_CURRENT_DATE = datetime.now().strftime("%Y-%m-%d")
+_PROCESS_START_TIME = datetime.now().strftime("%Y-%m-%d-%H-%M-%S")
+thread_id = f"{_USERNAME}-{_MACHINE_NAME}-{_PROCESS_START_TIME}"
 
 # Conversation history store (use a database in production)
 thread_store: dict[str, list] = {}
@@ -125,55 +134,81 @@ def chunk_text(text: str, chunk_size: int = 200, overlap: int = 20) -> List[str]
         start = end - overlap
     return chunks
 
+EMBEDDING_MODEL = "text-embedding-3-small"
+
+
+def kb_fingerprint(docs: List[Tuple[str, str]]) -> str:
+    """Hash of the embedding model and every source document (name + content)."""
+    h = hashlib.sha256()
+    h.update(EMBEDDING_MODEL.encode())
+    for name, content in sorted(docs):
+        h.update(b"\0" + name.encode() + b"\0" + content.encode())
+    return h.hexdigest()
+
+
+def read_kb_documents(kb_path: Path) -> List[Tuple[str, str]]:
+    """Read the source documents (whole files, sorted by name)."""
+    docs = []
+    for file_path in sorted(kb_path.glob("*.md")):
+        if file_path.name == "CHUNKING_NOTES.md":
+            continue
+        docs.append((file_path.name, file_path.read_text(encoding="utf-8")))
+    return docs
+
+
 async def load_knowledge_base(kb_dir: str = "./knowledge_base") -> None:
-    """Load knowledge base documents and embeddings from cache or generate them."""
+    """Load knowledge base embeddings from cache, re-embedding if the source docs changed."""
     global knowledge_base_docs, knowledge_base_embeddings
-    import json
 
     kb_path = Path(kb_dir) / "documents"
     cache_path = Path(kb_dir) / "embeddings" / "embeddings.json"
 
-    # Try to load from cache first
-    if cache_path.exists():
-        with open(cache_path, 'r') as f:
-            cache_data = json.load(f)
-        knowledge_base_docs = [tuple(doc) for doc in cache_data["docs"]]
-        knowledge_base_embeddings = cache_data["embeddings"]
-        print(f"Knowledge base loaded from cache: {len(knowledge_base_docs)} chunks")
-        return
-
-    # Fall back to generating embeddings
     if not kb_path.exists():
         print(f"Warning: Knowledge base directory '{kb_dir}' not found")
         return
 
-    chunks = []
-    for file_path in kb_path.glob("*.md"):
-        if file_path.name == "CHUNKING_NOTES.md":
-            continue
-        with open(file_path, 'r', encoding='utf-8') as f:
-            content = f.read()
-            file_chunks = chunk_text(content)
-            for i, chunk in enumerate(file_chunks):
-                chunks.append((f"{file_path.name}:chunk_{i}", chunk))
-
-    if not chunks:
+    docs = read_kb_documents(kb_path)
+    if not docs:
         print(f"Warning: No documents found in '{kb_dir}'")
         return
 
-    knowledge_base_docs = chunks
+    fingerprint = kb_fingerprint(docs)
 
-    print(f"Generating embeddings for {len(chunks)} chunks...")
+    # Use the cache only if it was built from exactly the current documents
+    if cache_path.exists():
+        try:
+            cache_data = json.loads(cache_path.read_text())
+        except (json.JSONDecodeError, OSError):
+            cache_data = {}
+        if cache_data.get("fingerprint") == fingerprint:
+            knowledge_base_docs = [tuple(doc) for doc in cache_data["docs"]]
+            knowledge_base_embeddings = cache_data["embeddings"]
+            print(f"Knowledge base loaded from cache: {len(knowledge_base_docs)} documents")
+            return
+        print("Knowledge base cache is stale or has no fingerprint; re-generating embeddings...")
+
+    print(f"Generating embeddings for {len(docs)} documents...")
     embeddings = []
-    for chunk_name, content in chunks:
+    for filename, content in docs:
         response = await embedding_client().embeddings.create(
-            model="text-embedding-3-small",
+            model=EMBEDDING_MODEL,
             input=content
         )
         embeddings.append(response.data[0].embedding)
 
+    knowledge_base_docs = docs
     knowledge_base_embeddings = embeddings
-    print(f"Knowledge base loaded: {len(chunks)} chunks indexed")
+
+    # Write atomically so a crash can't leave a half-written cache
+    cache_path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = cache_path.with_suffix(".json.tmp")
+    tmp_path.write_text(json.dumps({
+        "fingerprint": fingerprint,
+        "docs": docs,
+        "embeddings": embeddings,
+    }))
+    tmp_path.replace(cache_path)
+    print(f"Knowledge base loaded: {len(docs)} documents indexed (cache updated)")
 
 @traceable(name="search_knowledge_base", run_type="tool")
 async def search_knowledge_base(query: str, top_k: int = 2) -> str:

@@ -1,5 +1,6 @@
 """Pre-generate embeddings for the knowledge base to speed up agent startup."""
 import asyncio
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -37,7 +38,14 @@ async def generate_embeddings():
         embeddings.append(response.data[0].embedding)
         print(f"  {filename}")
 
+    # Must match kb_fingerprint() in agent_v1.py
+    h = hashlib.sha256()
+    h.update(b"text-embedding-3-small")
+    for name, content in sorted(docs):
+        h.update(b"\0" + name.encode() + b"\0" + content.encode())
+
     cache_data = {
+        "fingerprint": h.hexdigest(),
         "docs": docs,
         "embeddings": embeddings
     }
