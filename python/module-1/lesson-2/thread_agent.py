@@ -1,6 +1,10 @@
+import getpass
+import socket
+from datetime import datetime
+
 from openai import OpenAI
 from dotenv import load_dotenv
-from langsmith import traceable, uuid7
+from langsmith import traceable
 from langsmith.wrappers import wrap_openai
 
 import sys
@@ -15,7 +19,10 @@ load_dotenv()
 client = wrap_openai(OpenAI(**openai_chat_options()))
 
 # Configuration
-THREAD_ID = str(uuid7())
+_USERNAME = getpass.getuser()
+_MACHINE_NAME = socket.gethostname()
+_CURRENT_DATE = datetime.now().strftime("%Y-%m-%d")
+THREAD_ID = f"{_USERNAME}-{_MACHINE_NAME}-{_CURRENT_DATE}"
 
 # Conversation history store (use a database in production)
 thread_store: dict[str, list] = {}
@@ -26,7 +33,7 @@ def get_thread_history(thread_id: str) -> list:
 def save_thread_history(thread_id: str, messages: list):
     thread_store[thread_id] = messages
 
-@traceable(name="Name Agent", metadata={"thread_id": THREAD_ID})
+@traceable(name="Trace Agent Name", metadata={"thread_id": THREAD_ID})
 def chat_pipeline(messages: list):
     # Automatically fetch history if it exists
     history_messages = get_thread_history(THREAD_ID)
